@@ -2,7 +2,8 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "magic-ui.h"
-
+#include <sys/wait.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,6 +54,96 @@ static int parse_input(char *input, char *args[])
 
     args[count] = NULL;
     return count;
+}
+static int run_external(char *const argv[])
+{
+    pid_t pid = fork();
+
+    if (pid < 0) {
+        perror("fork");
+        return -1;
+    }
+
+    if (pid == 0) {
+        execvp(argv[0], argv);
+        perror(argv[0]);
+        _exit(127);
+    }
+
+    int status;
+
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) {
+            perror("waitpid");
+            return -1;
+        }
+    }
+
+    if (WIFEXITED(status))
+        return WEXITSTATUS(status);
+
+    return -1;
+}
+
+static void compile_command(char *args[])
+{
+    if (!args[1] || !args[2]) {
+        puts("Usage:");
+        puts("  compile -c fichier.c");
+        puts("  compile -asm fichier.asm");
+        puts("  compile -c++ fichier.cpp");
+        return;
+    }
+
+    char *source = args[2];
+    char output[PATH_MAX];
+    char object[PATH_MAX];
+
+    snprintf(output, sizeof(output), "%s", source);
+
+    char *dot = strrchr(output, '.');
+
+    if (dot)
+        *dot = '\0';
+
+    if (!strcmp(args[1], "-c")) {
+        char *cmd[] = {
+            "gcc", "-std=c11", "-Wall", "-Wextra",
+            source, "-o", output, NULL
+        };
+
+        run_external(cmd);
+    }
+    else if (!strcmp(args[1], "-c++")) {
+        char *cmd[] = {
+            "g++", "-std=c++17", "-Wall", "-Wextra",
+            source, "-o", output, NULL
+        };
+
+        run_external(cmd);
+    }
+    else if (!strcmp(args[1], "-asm")) {
+        snprintf(object, sizeof(object), "%s.o", output);
+
+        char *assemble[] = {
+            "nasm", "-f", "elf64",
+            source, "-o", object, NULL
+        };
+
+        if (run_external(assemble) != 0) {
+            puts("EKER: assembly failed.");
+            return;
+        }
+
+        char *link[] = {
+            "ld", "-o", output, object, NULL
+        };
+
+        run_external(link);
+    }
+    else {
+        puts("EKER: unknown compiler.");
+    }
 }
 
 static void header(void)
@@ -219,6 +310,12 @@ static void help(void)
     puts("  help echo refresh clear history version about exit");
     puts("  uname hostname uptime date free whoami");
     puts("  magic-demo magic-count");
+    puts("\nDEVELOPMENT:");
+puts("  compile -c file.c");
+puts("  compile -asm file.asm");
+puts("  compile -c++ file.cpp");
+puts("  nano <file>");
+puts("  ./<program>");
 }
 
 static void show_date(void)
@@ -356,7 +453,17 @@ static void execute(char *args[])
         return;
     }
 
-    if (!strcmp(args[0], "help")) help();
+    if (!strcmp(args[0], "compile"))
+    compile_command(args);
+else if (!strcmp(args[0], "nano")) {
+    if (!args[1])
+        puts("Usage: nano <file>");
+    else
+        run_external(args);
+}
+else if (!strncmp(args[0], "./", 2))
+    run_external(args);
+else if (!strcmp(args[0], "help")) help();
     else if (!strcmp(args[0], "version"))
         puts("EKER 0.2.0 | MAGIC-UI 0.1.0");
     else if (!strcmp(args[0], "about"))
