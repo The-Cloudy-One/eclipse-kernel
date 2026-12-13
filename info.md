@@ -1,22 +1,15 @@
-# eclipse-kernel
-Eclipse Kernel
+# Eclipse Kernel
 
-NÈBULA PROJECT GROUP
+**How to use**
 
-Name: Eclipse Kernel
-Codename: EKER
+  # Compiling :
 
-Version: 0.2.0
-Architecture: x86_64
+'''
+Make
+'''
 
-Kernel Type: Bare Metal
-Primary Language: C
+  # Use
 
-Shell: EKER Shell
-UI Library: MAGIC-UI
-UI Version: 0.1.0
-
-Status: Devloppement
-
-Developer: The-Couldy-One
-
+ '''
+ ./eker
+ '''
